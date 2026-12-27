@@ -19,6 +19,13 @@
                   {{ userInfo.username?.charAt(0).toUpperCase() }}
                 </el-avatar>
                 <el-button type="text" @click="changeAvatar">更换头像</el-button>
+                <input
+                  ref="avatarFileInput"
+                  type="file"
+                  accept="image/*"
+                  class="avatar-file-input"
+                  @change="onAvatarFileChange"
+                />
               </div>
               
               <div class="info-section">
@@ -133,9 +140,63 @@
                       <el-radio label="detailed">详细模式</el-radio>
                     </el-radio-group>
                   </el-form-item>
+
+                  <el-divider content-position="left">资金守卫规则（录入时实时预检，保存后落库）</el-divider>
+
+                  <el-form-item label="设定本金">
+                    <el-input-number
+                      v-model="riskSetting.bankroll"
+                      :min="1"
+                      :precision="2"
+                      style="width: 200px"
+                    />
+                    <span class="form-tip">单注上限、回撤与止损线以此为基准</span>
+                  </el-form-item>
+
+                  <el-form-item label="单注上限">
+                    <el-input-number
+                      v-model="riskSetting.maxSingleBetPct"
+                      :min="0.1"
+                      :max="100"
+                      :precision="1"
+                      style="width: 160px"
+                    />
+                    <span class="form-tip">% 本金，约 ¥{{ (riskSetting.bankroll * riskSetting.maxSingleBetPct / 100).toLocaleString() }}</span>
+                  </el-form-item>
+
+                  <el-form-item label="单日止损">
+                    <el-input-number
+                      v-model="riskSetting.dailyStopLoss"
+                      :min="0"
+                      :precision="2"
+                      style="width: 200px"
+                    />
+                    <span class="form-tip">当日净亏损达到该值时触发风控提醒</span>
+                  </el-form-item>
+
+                  <el-form-item label="单周止损">
+                    <el-input-number
+                      v-model="riskSetting.weeklyStopLoss"
+                      :min="0"
+                      :precision="2"
+                      style="width: 200px"
+                    />
+                    <span class="form-tip">不得小于单日止损</span>
+                  </el-form-item>
+
+                  <el-form-item label="连亏冷静期">
+                    <el-input-number
+                      v-model="riskSetting.cooldownLosses"
+                      :min="1"
+                      :max="20"
+                      :precision="0"
+                      style="width: 160px"
+                    />
+                    <span class="form-tip">连续亏损达到该笔数时触发冷静期</span>
+                  </el-form-item>
                   
                   <el-form-item>
-                    <el-button type="primary" @click="savePreferences">保存设置</el-button>
+                    <el-button type="primary" :loading="savingSettings" @click="savePreferences">保存设置</el-button>
                   </el-form-item>
                 </el-form>
               </el-tab-pane>
@@ -197,6 +258,50 @@
         </el-col>
       </el-row>
 
+      <!-- 更换头像对话框 -->
+      <el-dialog v-model="showAvatarDialog" title="更换头像" width="440px">
+        <div class="avatar-dialog-body">
+          <div class="avatar-preview">
+            <el-avatar :size="88" :src="draftAvatar">
+              {{ userInfo.username?.charAt(0).toUpperCase() }}
+            </el-avatar>
+          </div>
+
+          <div class="avatar-section-title">选择预设头像</div>
+          <div class="preset-grid">
+            <button
+              v-for="(url, index) in presetAvatars"
+              :key="index"
+              type="button"
+              class="preset-item"
+              :class="{ active: draftAvatar === url }"
+              @click="draftAvatar = url"
+            >
+              <el-avatar :size="48" :src="url" />
+            </button>
+            <button
+              type="button"
+              class="preset-item preset-default"
+              :class="{ active: !draftAvatar }"
+              title="恢复默认头像"
+              @click="draftAvatar = ''"
+            >
+              {{ userInfo.username?.charAt(0).toUpperCase() || '默' }}
+            </button>
+          </div>
+
+          <div class="avatar-section-title">或上传本地图片</div>
+          <el-button size="small" :loading="processingAvatar" @click="triggerAvatarUpload">
+            选择图片（自动裁剪为 200×200）
+          </el-button>
+          <div class="avatar-tip">支持 JPG / PNG / WebP，不超过 5MB；图片压缩后保存到服务器，换设备也能同步。</div>
+        </div>
+        <template #footer>
+          <el-button @click="showAvatarDialog = false">取消</el-button>
+          <el-button type="primary" :loading="savingAvatar" @click="saveAvatar">保存头像</el-button>
+        </template>
+      </el-dialog>
+
       <!-- 编辑资料对话框 -->
       <el-dialog v-model="showEditDialog" title="编辑资料" width="500px">
         <el-form :model="editForm" :rules="editRules" ref="editFormRef" label-width="80px">
@@ -238,28 +343,114 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
-import { createEmptyOverview, fetchOverviewStats } from '@/utils/statistics'
-import type { OverviewStatistics } from '@/types'
+import { createEmptyOverview, fetchOverviewStats, fetchRiskSetting, saveRiskSetting } from '@/utils/statistics'
+import type { OverviewStatistics, RiskSetting } from '@/types'
 import dayjs from 'dayjs'
 
 const authStore = useAuthStore()
 
 const activeTab = ref('preferences')
 const showEditDialog = ref(false)
+const showAvatarDialog = ref(false)
 const showPasswordDialog = ref(false)
 const showDeleteDialog = ref(false)
 
 const editFormRef = ref<FormInstance>()
 const passwordFormRef = ref<FormInstance>()
 
-// 用户信息
+// 用户信息（来自后端登录态与 /user/info）
 const userInfo = reactive({
-  username: 'testuser',
-  email: 'test@example.com',
+  username: '',
+  email: '',
   avatar: '',
-  createdAt: '2024-01-01T00:00:00Z',
-  lastLoginAt: '2024-01-20T10:00:00Z'
+  createdAt: '',
+  lastLoginAt: ''
 })
+
+// 更换头像
+const avatarFileInput = ref<HTMLInputElement>()
+const draftAvatar = ref('')
+const processingAvatar = ref(false)
+const savingAvatar = ref(false)
+
+const presetAvatars = ['#667eea', '#f56565', '#48bb78', '#ed8936', '#38b2ac', '#9f7aea'].map((color) =>
+  'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" rx="80" fill="${color}"/><circle cx="80" cy="62" r="28" fill="#fff" opacity=".9"/><path d="M28 148c8-30 28-46 52-46s44 16 52 46" fill="#fff" opacity=".9"/></svg>`
+  )
+)
+
+const changeAvatar = () => {
+  draftAvatar.value = userInfo.avatar || ''
+  showAvatarDialog.value = true
+}
+
+const triggerAvatarUpload = () => {
+  avatarFileInput.value?.click()
+}
+
+const onAvatarFileChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!file.type.startsWith('image/')) {
+    ElMessage.warning('请选择图片文件')
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.warning('图片不能超过 5MB')
+    return
+  }
+
+  processingAvatar.value = true
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onerror = () => reject(new Error('读取图片失败'))
+      reader.onload = () => {
+        const img = new Image()
+        img.onerror = () => reject(new Error('解析图片失败'))
+        img.onload = () => {
+          const size = 200
+          const canvas = document.createElement('canvas')
+          canvas.width = size
+          canvas.height = size
+          const ctx = canvas.getContext('2d')
+          if (!ctx) {
+            reject(new Error('浏览器不支持图片处理'))
+            return
+          }
+          const side = Math.min(img.width, img.height)
+          const sx = (img.width - side) / 2
+          const sy = (img.height - side) / 2
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size)
+          resolve(canvas.toDataURL('image/jpeg', 0.75))
+        }
+        img.src = String(reader.result)
+      }
+      reader.readAsDataURL(file)
+    })
+    draftAvatar.value = dataUrl
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '图片处理失败')
+  } finally {
+    processingAvatar.value = false
+  }
+}
+
+const saveAvatar = async () => {
+  savingAvatar.value = true
+  try {
+    const updated = await authStore.updateAvatar(draftAvatar.value)
+    userInfo.avatar = updated.avatar || ''
+    showAvatarDialog.value = false
+    ElMessage.success('头像已更新')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '头像保存失败')
+  } finally {
+    savingAvatar.value = false
+  }
+}
 
 // 用户统计（来自后端统一统计接口，全部时间口径）
 const userStats = reactive<OverviewStatistics>(createEmptyOverview())
@@ -279,6 +470,24 @@ const preferences = reactive({
   favoriteBetTypes: ['胜平负', '让球'],
   displayMode: 'detailed'
 })
+
+// 资金守卫规则（落库）
+const savingSettings = ref(false)
+const riskSetting = reactive<RiskSetting>({
+  bankroll: 20000,
+  maxSingleBetPct: 5,
+  dailyStopLoss: 3000,
+  weeklyStopLoss: 8000,
+  cooldownLosses: 3
+})
+
+const loadRiskSetting = async () => {
+  try {
+    Object.assign(riskSetting, await fetchRiskSetting())
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '资金守卫规则加载失败')
+  }
+}
 
 // 通知设置
 const notifications = reactive({
@@ -335,11 +544,7 @@ const passwordRules: FormRules = {
 }
 
 const formatDate = (dateStr: string) => {
-  return dayjs(dateStr).format('YYYY-MM-DD HH:mm')
-}
-
-const changeAvatar = () => {
-  ElMessage.info('头像上传功能开发中')
+  return dateStr ? dayjs(dateStr).format('YYYY-MM-DD HH:mm') : '-'
 }
 
 const saveProfile = async () => {
@@ -371,9 +576,21 @@ const changePassword = async () => {
   })
 }
 
-const savePreferences = () => {
-  localStorage.setItem('userPreferences', JSON.stringify(preferences))
-  ElMessage.success('偏好设置已保存')
+const savePreferences = async () => {
+  if (riskSetting.weeklyStopLoss < riskSetting.dailyStopLoss) {
+    ElMessage.warning('单周止损不能小于单日止损')
+    return
+  }
+  savingSettings.value = true
+  try {
+    Object.assign(riskSetting, await saveRiskSetting({ ...riskSetting }))
+    localStorage.setItem('userPreferences', JSON.stringify(preferences))
+    ElMessage.success('偏好设置与资金守卫规则已保存')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '保存设置失败')
+  } finally {
+    savingSettings.value = false
+  }
 }
 
 const saveNotifications = () => {
@@ -389,15 +606,43 @@ const backupData = () => {
   ElMessage.info('数据备份功能开发中')
 }
 
-onMounted(() => {
-  // 初始化用户信息
+const loadUserInfo = async () => {
+  try {
+    const latest = await authStore.fetchUserInfo()
+    if (latest) {
+      Object.assign(userInfo, {
+        username: latest.username,
+        email: latest.email,
+        avatar: latest.avatar || '',
+        createdAt: latest.createdAt || '',
+        lastLoginAt: latest.lastLoginAt || ''
+      })
+      Object.assign(editForm, {
+        username: latest.username,
+        email: latest.email
+      })
+      return
+    }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '用户信息加载失败')
+  }
   if (authStore.user) {
-    Object.assign(userInfo, authStore.user)
+    Object.assign(userInfo, {
+      username: authStore.user.username,
+      email: authStore.user.email,
+      avatar: authStore.user.avatar || '',
+      createdAt: authStore.user.createdAt || '',
+      lastLoginAt: authStore.user.lastLoginAt || ''
+    })
     Object.assign(editForm, {
       username: authStore.user.username,
       email: authStore.user.email
     })
   }
+}
+
+onMounted(() => {
+  loadUserInfo()
   
   // 加载保存的设置
   const savedPreferences = localStorage.getItem('userPreferences')
@@ -411,6 +656,7 @@ onMounted(() => {
   }
 
   loadUserStats()
+  loadRiskSetting()
 })
 </script>
 
@@ -509,5 +755,69 @@ onMounted(() => {
   margin-left: 10px;
   color: #909399;
   font-size: 12px;
+}
+
+.avatar-file-input {
+  display: none;
+}
+
+.avatar-dialog-body {
+  text-align: center;
+}
+
+.avatar-preview {
+  margin-bottom: 20px;
+}
+
+.avatar-section-title {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: #606266;
+  margin: 0 0 12px;
+}
+
+.preset-grid {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.preset-item {
+  width: 52px;
+  height: 52px;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s ease;
+}
+
+.preset-item:hover {
+  border-color: #c0c4cc;
+}
+
+.preset-item.active {
+  border-color: #409eff;
+}
+
+.preset-default {
+  background: #ebeef5;
+  color: #606266;
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.avatar-tip {
+  margin-top: 10px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>

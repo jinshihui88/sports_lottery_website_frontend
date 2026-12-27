@@ -11,6 +11,10 @@
           <el-icon><Plus /></el-icon>
           添加记录
         </el-button>
+        <el-button type="warning" @click="$router.push('/settle')">
+          <el-icon><CircleCheck /></el-icon>
+          待结算 {{ pendingCount }} 单
+        </el-button>
         <el-button @click="refreshData" :loading="recordsStore.loading">
           <el-icon><Refresh /></el-icon>
           刷新数据
@@ -71,6 +75,75 @@
         </el-card>
       </div>
       
+      <!-- 资金守卫 · 风险仪表盘 -->
+      <el-card class="risk-card" v-loading="riskLoading">
+        <template #header>
+          <div class="card-header">
+            <span>资金守卫 · 风险仪表盘</span>
+            <div class="risk-header-actions">
+              <el-tag :type="riskTagType" effect="dark">{{ riskLevelText }}</el-tag>
+              <el-button size="small" @click="$router.push('/profile')">调整规则</el-button>
+            </div>
+          </div>
+        </template>
+
+        <div v-if="riskStats" class="risk-body">
+          <div class="risk-metrics">
+            <div class="risk-metric">
+              <div class="risk-metric-label">当前回撤</div>
+              <div class="risk-metric-value" :class="{ 'text-green-500': riskStats.currentDrawdown > 0 }">
+                ¥{{ riskStats.currentDrawdown.toLocaleString() }}
+              </div>
+              <div class="risk-metric-sub">本金 ¥{{ riskStats.bankroll.toLocaleString() }}</div>
+            </div>
+            <div class="risk-metric">
+              <div class="risk-metric-label">最大回撤 MDD</div>
+              <div class="risk-metric-value text-green-500">¥{{ riskStats.maxDrawdown.toLocaleString() }}</div>
+              <div class="risk-metric-sub">峰值回落 {{ riskStats.maxDrawdownPct }}%</div>
+            </div>
+            <div class="risk-metric">
+              <div class="risk-metric-label">当前连亏 / 连盈</div>
+              <div
+                class="risk-metric-value"
+                :class="riskStats.currentStreak < 0 ? 'text-green-500' : riskStats.currentStreak > 0 ? 'text-red-500' : ''"
+              >
+                {{ riskStats.streakType === 'LOSE' ? `连亏 ${Math.abs(riskStats.currentStreak)} 笔` : riskStats.streakType === 'WIN' ? `连盈 ${riskStats.currentStreak} 笔` : '—' }}
+              </div>
+              <div class="risk-metric-sub">冷静期阈值 {{ riskStats.cooldownLosses }} 笔</div>
+            </div>
+            <div class="risk-metric">
+              <div class="risk-metric-label">距单日止损线</div>
+              <div class="risk-metric-value" :class="{ 'text-green-500': riskStats.dailyStopTriggered }">
+                ¥{{ riskStats.todayStopRemaining.toLocaleString() }}
+              </div>
+              <div class="risk-metric-sub">今日已亏 ¥{{ riskStats.todayLoss.toLocaleString() }}</div>
+            </div>
+            <div class="risk-metric">
+              <div class="risk-metric-label">距单周止损线</div>
+              <div class="risk-metric-value" :class="{ 'text-green-500': riskStats.weeklyStopTriggered }">
+                ¥{{ riskStats.weekStopRemaining.toLocaleString() }}
+              </div>
+              <div class="risk-metric-sub">本周已亏 ¥{{ riskStats.weekLoss.toLocaleString() }}</div>
+            </div>
+          </div>
+
+          <div class="risk-alerts">
+            <el-alert
+              v-for="(alert, index) in riskStats.alerts"
+              :key="index"
+              :title="alert"
+              :type="riskStats.riskLevel === 'danger' ? 'error' : 'warning'"
+              :closable="false"
+              show-icon
+            />
+            <div v-if="riskStats.alerts.length === 0" class="risk-safe-tip">
+              当前各项风控指标正常，保持节奏。单注上限 ¥{{ riskStats.maxSingleBetAmount.toLocaleString() }}（{{ riskStats.maxSingleBetPct }}% 本金）。
+            </div>
+          </div>
+        </div>
+        <el-empty v-else-if="!riskLoading" description="暂无风险数据" :image-size="60" />
+      </el-card>
+
       <!-- 图表区域 -->
       <div class="charts-grid">
         <el-card class="chart-card">
@@ -185,7 +258,8 @@ import {
   Trophy,
   TrendCharts,
   Plus,
-  Refresh
+  Refresh,
+  CircleCheck
 } from '@element-plus/icons-vue'
 import { useRecordsStore } from '@/stores/records'
 import {
@@ -193,9 +267,11 @@ import {
   fetchBetTypeStats,
   fetchDailyTrend,
   fetchOverviewStats,
+  fetchRiskStats,
+  fetchPendingRecords,
   type StatisticsPeriod
 } from '@/utils/statistics'
-import type { DailyStatItem, GroupStatItem } from '@/types'
+import type { DailyStatItem, GroupStatItem, RiskStatistics } from '@/types'
 
 use([
   CanvasRenderer,
@@ -214,6 +290,21 @@ const stats = ref(createEmptyOverview())
 const trendData = ref<DailyStatItem[]>([])
 const betTypeData = ref<GroupStatItem[]>([])
 const trendLoading = ref(false)
+const riskStats = ref<RiskStatistics | null>(null)
+const riskLoading = ref(false)
+const pendingCount = ref(0)
+
+const riskTagType = computed(() => {
+  if (riskStats.value?.riskLevel === 'danger') return 'danger'
+  if (riskStats.value?.riskLevel === 'warning') return 'warning'
+  return 'success'
+})
+
+const riskLevelText = computed(() => {
+  if (riskStats.value?.riskLevel === 'danger') return '已触发风控'
+  if (riskStats.value?.riskLevel === 'warning') return '风险提示'
+  return '风控正常'
+})
 
 // 最近 5 条记录
 const recentRecords = computed(() => recordsStore.records.slice(0, 5))
@@ -419,12 +510,26 @@ const pieChartOption = computed(() => ({
   ]
 }))
 
+// 资金守卫风险仪表盘
+const loadRisk = async () => {
+  riskLoading.value = true
+  try {
+    riskStats.value = await fetchRiskStats()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '风险数据加载失败')
+  } finally {
+    riskLoading.value = false
+  }
+}
+
 // 刷新数据方法
 const refreshData = async () => {
   await Promise.all([
     loadOverview(),
     loadBetType(),
     loadTrend(),
+    loadRisk(),
+    fetchPendingRecords().then(list => { pendingCount.value = list.length }).catch(() => { pendingCount.value = 0 }),
     recordsStore.fetchRecords({ page: 1, pageSize: 5 })
   ])
 }
@@ -540,8 +645,70 @@ onMounted(() => {
   margin-bottom: 20px;
 }
 
-.chart-card {
+.chart-card,
+.risk-card {
   border-radius: 8px;
+}
+
+.risk-card {
+  margin-bottom: 20px;
+}
+
+.risk-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.risk-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.risk-metric {
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #fafafa;
+}
+
+.risk-metric-label {
+  font-size: 12px;
+  color: #909399;
+}
+
+.risk-metric-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #303133;
+  margin: 4px 0;
+}
+
+.risk-metric-value.text-red-500 {
+  color: #f56565;
+}
+
+.risk-metric-value.text-green-500 {
+  color: #48bb78;
+}
+
+.risk-metric-sub {
+  font-size: 12px;
+  color: #909399;
+}
+
+.risk-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.risk-safe-tip {
+  font-size: 13px;
+  color: #67c23a;
+  padding: 4px 0;
 }
 
 .chart-container {

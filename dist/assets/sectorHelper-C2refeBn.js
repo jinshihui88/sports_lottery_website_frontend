@@ -1,0 +1,1 @@
+import{e as u,W as i,ao as s}from"./index.esm.min-hOhWU6cx.js";function d(e,a,n){var r=e.get("borderRadius");if(r==null)return n?{cornerRadius:0}:null;u(r)||(r=[r,r,r,r]);var o=Math.abs(a.r||0-a.r0||0);return{cornerRadius:i(r,function(t){return s(t,o)})}}export{d as g};

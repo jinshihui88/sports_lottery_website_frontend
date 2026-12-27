@@ -94,10 +94,12 @@
     <div class="pagination">
       <el-pagination
         background
-        layout="prev, pager, next"
+        layout="sizes, prev, pager, next"
         :current-page="page.current"
         :page-size="page.size"
+        :page-sizes="[10, 20, 50]"
         :total="page.total"
+        @size-change="handleSizeChange"
         @current-change="fetchList"
       />
     </div>
@@ -170,7 +172,7 @@ interface SearchForm {
   recommender?: string
 }
 
-const page = reactive({ current: 1, size: 15, total: 0 })
+const page = reactive({ current: 1, size: 10, total: 0 })
 const records = ref<RecommendRecord[]>([])
 const loading = ref(false)
 const recommenderOptions = ref<string[]>([])
@@ -294,6 +296,13 @@ const fetchList = async (p = page.current) => {
   } finally {
     loading.value = false
   }
+}
+
+// 切换每页条数时回到第一页重新查询
+const handleSizeChange = (size: number) => {
+  page.size = size
+  page.current = 1
+  fetchList(1)
 }
 
 // 查询方法

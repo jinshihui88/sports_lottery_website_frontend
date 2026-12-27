@@ -28,6 +28,11 @@
           <el-icon><Document /></el-icon>
           <template #title>投注记录</template>
         </el-menu-item>
+
+        <el-menu-item index="/settle">
+          <el-icon><CircleCheck /></el-icon>
+          <template #title>一键结算</template>
+        </el-menu-item>
         
         <el-menu-item index="/statistics">
           <el-icon><DataAnalysis /></el-icon>
@@ -36,7 +41,22 @@
         
         <el-menu-item index="/calendar">
           <el-icon><Calendar /></el-icon>
-          <template #title>日历视图</template>
+          <template #title>盈亏日历</template>
+        </el-menu-item>
+        
+        <el-menu-item index="/review">
+          <el-icon><Aim /></el-icon>
+          <template #title>纪律复盘</template>
+        </el-menu-item>
+
+        <el-menu-item index="/odds-profile">
+          <el-icon><TrendCharts /></el-icon>
+          <template #title>赔率画像</template>
+        </el-menu-item>
+
+        <el-menu-item index="/attribution">
+          <el-icon><Connection /></el-icon>
+          <template #title>跟单归因</template>
         </el-menu-item>
         
         <el-menu-item index="/profile">
@@ -103,6 +123,10 @@ import {
   Document,
   DataAnalysis,
   Calendar,
+  Aim,
+  TrendCharts,
+  Connection,
+  CircleCheck,
   User,
   Expand,
   Fold,
@@ -123,8 +147,12 @@ const breadcrumbs = computed(() => {
     '/dashboard': '仪表板',
     '/recommend-records': '推荐记录',
     '/records': '投注记录',
+    '/settle': '一键结算',
     '/statistics': '数据统计',
-    '/calendar': '日历视图',
+    '/calendar': '盈亏日历',
+    '/review': '纪律复盘',
+    '/odds-profile': '赔率画像',
+    '/attribution': '跟单归因',
     '/profile': '个人资料'
   }
   

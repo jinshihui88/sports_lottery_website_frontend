@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import api from '@/utils/api'
 import type { ApiResponse, BetRecord, SearchParams, PaginationParams } from '@/types'
 
-interface BettingRecordApiItem {
+export interface BettingRecordApiItem {
   id: number
   userId: number
   betDate?: string
@@ -22,6 +22,12 @@ interface BettingRecordApiItem {
   winAmount?: number
   profitLoss?: number
   profit?: number
+  reasonType?: string | null
+  confidence?: number | null
+  isPlanned?: number | null
+  riskOverride?: number | null
+  homeScore?: number | null
+  awayScore?: number | null
   createTime?: string
   createdAt?: string
   updateTime?: string
@@ -46,24 +52,31 @@ interface BettingRecordRequest {
   betOption: string
   betAmount: number
   odds: number
-  result: number
+  result: number | null
   winAmount?: number
   sportType: string
+  reasonType?: string
+  confidence?: number
+  isPlanned?: number
+  riskOverride?: number
 }
 
 const resultParamMap: Record<string, number> = {
   待开奖: 0,
   中奖: 1,
-  未中奖: 2
+  未中奖: 2,
+  走水: 3
 }
 
 const resultTextMap: Record<string, BetRecord['result']> = {
   0: '待开奖',
   1: '中奖',
   2: '未中奖',
+  3: '走水',
   WIN: '中奖',
   LOSE: '未中奖',
-  DRAW: '待开奖'
+  DRAW: '待开奖',
+  PUSH: '走水'
 }
 
 const sportTextMap: Record<string, BetRecord['sportType']> = {
@@ -87,12 +100,16 @@ const toBettingRecordRequest = (record: BetRecordForm): BettingRecordRequest => 
   betOption: record.betOption,
   betAmount: record.betAmount,
   odds: record.odds,
-  result: resultParamMap[record.result],
+  result: record.result === '待开奖' ? null : resultParamMap[record.result],
   winAmount: record.result === '中奖' ? record.actualWinning || 0 : undefined,
-  sportType: sportParamMap[record.sportType]
+  sportType: sportParamMap[record.sportType],
+  reasonType: record.reasonType || undefined,
+  confidence: record.confidence ?? undefined,
+  isPlanned: typeof record.isPlanned === 'boolean' ? (record.isPlanned ? 1 : 0) : undefined,
+  riskOverride: record.riskOverride ? 1 : 0
 })
 
-const toBetRecord = (record: BettingRecordApiItem): BetRecord => {
+export const toBetRecord = (record: BettingRecordApiItem): BetRecord => {
   const result = record.result ? (resultTextMap[record.result] || record.result as BetRecord['result']) : '待开奖'
   const betAmount = Number(record.betAmount || 0)
   const actualWinning = Number(record.winAmount ?? record.actualWinnings ?? record.actualWinning ?? 0)
@@ -114,6 +131,12 @@ const toBetRecord = (record: BettingRecordApiItem): BetRecord => {
     result,
     actualWinning,
     profit,
+    reasonType: record.reasonType || undefined,
+    confidence: record.confidence ?? undefined,
+    isPlanned: record.isPlanned === null || record.isPlanned === undefined ? undefined : Number(record.isPlanned) === 1,
+    riskOverride: Number(record.riskOverride || 0) === 1,
+    homeScore: record.homeScore ?? null,
+    awayScore: record.awayScore ?? null,
     createdAt: record.createTime || record.createdAt || '',
     updatedAt: record.updateTime || record.updatedAt || ''
   }
@@ -124,7 +147,7 @@ export const useRecordsStore = defineStore('records', () => {
   const loading = ref(false)
   const pagination = ref<PaginationParams>({
     page: 1,
-    pageSize: 15,
+    pageSize: 10,
     total: 0
   })
 

@@ -42,6 +42,12 @@ const routes: RouteRecordRaw[] = [
         meta: { requiresAuth: true }
       },
       {
+        path: 'settle',
+        name: 'Settle',
+        component: () => import('@/views/Settle.vue'),
+        meta: { requiresAuth: true }
+      },
+      {
         path: 'statistics',
         name: 'Statistics',
         component: () => import('@/views/Statistics.vue'),
@@ -51,6 +57,24 @@ const routes: RouteRecordRaw[] = [
         path: 'calendar',
         name: 'Calendar',
         component: () => import('@/views/Calendar.vue'),
+        meta: { requiresAuth: true }
+      },
+      {
+        path: 'review',
+        name: 'Review',
+        component: () => import('@/views/Review.vue'),
+        meta: { requiresAuth: true }
+      },
+      {
+        path: 'odds-profile',
+        name: 'OddsProfile',
+        component: () => import('@/views/OddsProfile.vue'),
+        meta: { requiresAuth: true }
+      },
+      {
+        path: 'attribution',
+        name: 'Attribution',
+        component: () => import('@/views/Attribution.vue'),
         meta: { requiresAuth: true }
       },
       {

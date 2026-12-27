@@ -70,6 +70,26 @@ export const loginApi = (data: { username: string; password: string }) => {
   return api.post('/user/login', data)
 }
 
+// 注册接口
+export const registerApi = (data: {
+  username: string
+  password: string
+  confirmPassword: string
+  email: string
+}) => {
+  return api.post('/user/register', data)
+}
+
+// 获取当前登录用户信息
+export const getUserInfoApi = () => {
+  return api.get('/user/info')
+}
+
+// 更新当前登录用户信息（头像等）
+export const updateUserInfoApi = (data: { avatar?: string; nickname?: string }) => {
+  return api.put('/user/info', data)
+}
+
 // 推荐记录分页
 export const getRecommendPage = (params: { current: number; size: number }) => {
   return api.get('/recommend/records', { params })

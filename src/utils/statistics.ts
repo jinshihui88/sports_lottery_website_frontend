@@ -1,10 +1,17 @@
 import dayjs, { type Dayjs } from 'dayjs'
 import api from '@/utils/api'
+import { toBetRecord } from '@/stores/records'
 import type {
   ApiResponse,
+  BetRecord,
   DailyStatItem,
+  DisciplineStatistics,
   GroupStatItem,
-  OverviewStatistics
+  OverviewStatistics,
+  RecommendStatistics,
+  RiskSetting,
+  RiskStatistics,
+  SettleRequest
 } from '@/types'
 
 /** 统计周期：与页面下拉选项保持一致 */
@@ -80,17 +87,9 @@ interface RawDailyStat {
   netProfit?: number | string
 }
 
-/** 获取按日统计，指定周期会补齐区间内没有投注的日期（值为 0） */
-export const fetchDailyTrend = async (period: StatisticsPeriod = 'all'): Promise<DailyStatItem[]> => {
-  const range = resolvePeriodRange(period)
-  const res = await api.get('/betting/statistics/daily', { params: range }) as ApiResponse<RawDailyStat[]>
-
-  if (res.code !== 200 || !res.data) {
-    throw new Error(res.message || '获取趋势数据失败')
-  }
-
+const normalizeDaily = (list: RawDailyStat[]): DailyStatItem[] => {
   const statMap = new Map<string, DailyStatItem>()
-  res.data.forEach(raw => {
+  list.forEach(raw => {
     const date = String(raw.date || '').substring(0, 10)
     if (!date) return
     statMap.set(date, {
@@ -102,17 +101,25 @@ export const fetchDailyTrend = async (period: StatisticsPeriod = 'all'): Promise
       netProfit: Number(raw.netProfit || 0)
     })
   })
+  return Array.from(statMap.values()).sort((a, b) => a.date.localeCompare(b.date))
+}
 
-  // 全部时间：只返回有记录的日期，按日期升序
-  if (period === 'all') {
-    return Array.from(statMap.values()).sort((a, b) => a.date.localeCompare(b.date))
+/**
+ * 获取指定日期区间的按日统计，区间内没有投注的日期补 0
+ */
+export const fetchDailyRange = async (startDate: string, endDate: string): Promise<DailyStatItem[]> => {
+  const res = await api.get('/betting/statistics/daily', {
+    params: { startDate, endDate }
+  }) as ApiResponse<RawDailyStat[]>
+
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取趋势数据失败')
   }
 
-  // 指定周期：补齐区间内每一天
-  const start = dayjs(range.startDate)
-  const end = dayjs(range.endDate)
+  const statMap = new Map(normalizeDaily(res.data).map(item => [item.date, item]))
   const result: DailyStatItem[] = []
-  for (let cursor = start; !cursor.isAfter(end, 'day'); cursor = cursor.add(1, 'day')) {
+  const end = dayjs(endDate)
+  for (let cursor = dayjs(startDate); !cursor.isAfter(end, 'day'); cursor = cursor.add(1, 'day')) {
     const key = cursor.format('YYYY-MM-DD')
     result.push(statMap.get(key) || {
       date: key,
@@ -124,6 +131,20 @@ export const fetchDailyTrend = async (period: StatisticsPeriod = 'all'): Promise
     })
   }
   return result
+}
+
+/** 获取按日统计，指定周期会补齐区间内没有投注的日期（值为 0） */
+export const fetchDailyTrend = async (period: StatisticsPeriod = 'all'): Promise<DailyStatItem[]> => {
+  if (period === 'all') {
+    const res = await api.get('/betting/statistics/daily') as ApiResponse<RawDailyStat[]>
+    if (res.code !== 200 || !res.data) {
+      throw new Error(res.message || '获取趋势数据失败')
+    }
+    return normalizeDaily(res.data)
+  }
+
+  const range = resolvePeriodRange(period)
+  return fetchDailyRange(range.startDate as string, range.endDate as string)
 }
 
 interface RawGroupStat {
@@ -177,3 +198,76 @@ export const fetchLeagueStats = (period: StatisticsPeriod = 'all') =>
 /** 按投注类型统计 */
 export const fetchBetTypeStats = (period: StatisticsPeriod = 'all') =>
   fetchGroupStats('/betting/statistics/bettype', period, 'betType')
+
+/** 获取纪律复盘统计（评分、五维、洞察、理由/信心分组） */
+export const fetchDisciplineStats = async (): Promise<DisciplineStatistics> => {
+  const res = await api.get('/betting/statistics/discipline') as ApiResponse<DisciplineStatistics>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取纪律复盘数据失败')
+  }
+  return res.data
+}
+
+/** 获取资金守卫规则（未配置时后端返回默认规则） */
+export const fetchRiskSetting = async (): Promise<RiskSetting> => {
+  const res = await api.get('/user/setting') as ApiResponse<RiskSetting>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取资金守卫规则失败')
+  }
+  return res.data
+}
+
+/** 保存资金守卫规则 */
+export const saveRiskSetting = async (setting: RiskSetting): Promise<RiskSetting> => {
+  const res = await api.put('/user/setting', setting) as ApiResponse<RiskSetting>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '保存资金守卫规则失败')
+  }
+  return res.data
+}
+
+/** 获取资金守卫风险仪表盘统计 */
+export const fetchRiskStats = async (): Promise<RiskStatistics> => {
+  const res = await api.get('/betting/statistics/risk') as ApiResponse<RiskStatistics>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取风险统计失败')
+  }
+  return res.data
+}
+
+/** 拉取全部投注记录（用于赔率画像等本地聚合分析） */
+export const fetchAllBetRecords = async (): Promise<BetRecord[]> => {
+  const res = await api.get('/betting/records', {
+    params: { current: 1, size: 1000 }
+  }) as ApiResponse<{ records: any[] }>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取投注记录失败')
+  }
+  return (res.data.records || []).map(toBetRecord)
+}
+
+/** 获取跟单归因统计 */
+export const fetchRecommendStats = async (): Promise<RecommendStatistics> => {
+  const res = await api.get('/recommend/statistics') as ApiResponse<RecommendStatistics>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取跟单归因统计失败')
+  }
+  return res.data
+}
+
+/** 获取待结算（待开奖）投注记录 */
+export const fetchPendingRecords = async (): Promise<BetRecord[]> => {
+  const res = await api.get('/betting/records/pending') as ApiResponse<any[]>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取待结算记录失败')
+  }
+  return res.data.map(toBetRecord)
+}
+
+/** 批量结算投注记录 */
+export const settleRecords = async (requests: SettleRequest[]): Promise<void> => {
+  const res = await api.post('/betting/records/settle', requests) as ApiResponse<string>
+  if (res.code !== 200) {
+    throw new Error(res.message || '结算失败')
+  }
+}

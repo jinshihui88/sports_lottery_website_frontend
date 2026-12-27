@@ -74,6 +74,10 @@
               <el-icon><Download /></el-icon>
               导出数据
             </el-button>
+            <el-button type="warning" @click="$router.push('/settle')">
+              <el-icon><CircleCheck /></el-icon>
+              待结算 {{ pendingCount }} 单
+            </el-button>
           </el-form-item>
         </el-form>
       </el-card>
@@ -143,8 +147,10 @@
           background
           :current-page="recordsStore.pagination.page"
           :page-size="recordsStore.pagination.pageSize"
+          :page-sizes="[10, 20, 50]"
           :total="recordsStore.pagination.total"
-          layout="prev, pager, next"
+          layout="sizes, prev, pager, next"
+          @size-change="handleSizeChange"
           @current-change="handleCurrentChange"
         />
       </div>
@@ -167,13 +173,15 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download, Plus, Refresh, Search, Upload } from '@element-plus/icons-vue'
+import { CircleCheck, Download, Plus, Refresh, Search, Upload } from '@element-plus/icons-vue'
 import RecordDialog from '@/components/RecordDialog.vue'
 import BatchAddDialog from '@/components/BatchAddDialog.vue'
 import { useRecordsStore } from '@/stores/records'
+import { fetchPendingRecords } from '@/utils/statistics'
 import type { BetRecord, SearchParams } from '@/types'
 
 const recordsStore = useRecordsStore()
+const pendingCount = ref(0)
 
 const showAddDialog = ref(false)
 const showBatchDialog = ref(false)
@@ -213,6 +221,7 @@ const handleSelectionChange = (selection: BetRecord[]) => {
 
 const handleSizeChange = (size: number) => {
   recordsStore.pagination.pageSize = size
+  recordsStore.pagination.page = 1
   handleSearch()
 }
 
@@ -293,6 +302,7 @@ const exportRecords = () => {
 
 onMounted(() => {
   recordsStore.fetchRecords()
+  fetchPendingRecords().then(list => { pendingCount.value = list.length }).catch(() => { pendingCount.value = 0 })
 })
 </script>
 
