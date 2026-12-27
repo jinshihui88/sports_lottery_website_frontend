@@ -28,6 +28,7 @@
 
 ## 用户资料与注册
 - 注册走真实 `POST /api/user/register`（`stores/auth.ts:register` 传 `confirmPassword`），不再模拟；`Profile.vue` 通过 `GET /api/user/info` 加载真实资料，头像存入 `user.avatar`（TEXT，支持 DataURL），更换走 `PUT /api/user/info` 并同步 `authStore.user`/localStorage 与 Layout 头像；`/user/info` 资料更新禁止改密码与状态。
+- `GET /api/user/info` 对空 `last_login_time` 做兜底（`UserService.ensureLastLoginTime` 补写当前时间并清登录缓存），避免 `/profile`「最后登录」为空；`Profile.vue` 的 `formatDate` 空值显示 `-`。
 
 ## 其他
 - 前端技术栈与规范见 `D:/project/sports_lottery_website_frontend/AGENTS.md`。
