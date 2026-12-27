@@ -62,7 +62,7 @@
               <el-icon><TrendCharts /></el-icon>
             </div>
             <div class="stat-info">
-              <h3 :class="{ 'text-red-500': stats.netProfit < 0, 'text-green-500': stats.netProfit > 0 }">
+              <h3 :class="{ 'text-green-500': stats.netProfit < 0, 'text-red-500': stats.netProfit > 0 }">
                 ¥{{ stats.netProfit.toLocaleString() }}
               </h3>
               <p>净收益</p>
@@ -77,7 +77,8 @@
           <template #header>
             <div class="card-header">
               <span>投注趋势</span>
-              <el-select v-model="trendPeriod" size="small" style="width: 120px">
+              <el-select v-model="trendPeriod" size="small" style="width: 120px" @change="loadTrend">
+                <el-option label="全部时间" value="all" />
                 <el-option label="最近7天" value="7days" />
                 <el-option label="最近30天" value="30days" />
                 <el-option label="最近3个月" value="3months" />
@@ -86,6 +87,7 @@
           </template>
           <div class="chart-container">
             <v-chart :option="trendChartOption" />
+            <div v-if="!trendLoading && !hasTrendData" class="chart-empty">所选周期内暂无投注数据</div>
           </div>
         </el-card>
         
@@ -146,7 +148,7 @@
           <el-table-column prop="result" label="结果" width="100">
             <template #default="{ row }">
               <el-tag
-                :type="row.result === '中奖' ? 'success' : row.result === '未中奖' ? 'danger' : 'warning'"
+                :type="row.result === '中奖' ? 'danger' : row.result === '未中奖' ? 'success' : 'info'"
               >
                 {{ row.result }}
               </el-tag>
@@ -154,7 +156,7 @@
           </el-table-column>
           <el-table-column prop="profit" label="盈亏" width="120">
             <template #default="{ row }">
-              <span :class="{ 'text-red-500': row.profit < 0, 'text-green-500': row.profit > 0 }">
+              <span :class="{ 'text-green-500': row.profit < 0, 'text-red-500': row.profit > 0 }">
                 ¥{{ row.profit }}
               </span>
             </template>
@@ -165,12 +167,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, onMounted, computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import dayjs from 'dayjs'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart, PieChart } from 'echarts/charts'
 import {
-  TitleComponent,
   TooltipComponent,
   LegendComponent,
   GridComponent
@@ -185,46 +188,71 @@ import {
   Refresh
 } from '@element-plus/icons-vue'
 import { useRecordsStore } from '@/stores/records'
-import type { BetRecord, Statistics } from '@/types'
+import {
+  createEmptyOverview,
+  fetchBetTypeStats,
+  fetchDailyTrend,
+  fetchOverviewStats,
+  type StatisticsPeriod
+} from '@/utils/statistics'
+import type { DailyStatItem, GroupStatItem } from '@/types'
 
 use([
   CanvasRenderer,
   LineChart,
   PieChart,
-  TitleComponent,
   TooltipComponent,
   LegendComponent,
   GridComponent
 ])
 
+const PIE_COLORS = ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399']
+
 const recordsStore = useRecordsStore()
-const trendPeriod = ref('7days')
+const trendPeriod = ref<StatisticsPeriod>('all')
+const stats = ref(createEmptyOverview())
+const trendData = ref<DailyStatItem[]>([])
+const betTypeData = ref<GroupStatItem[]>([])
+const trendLoading = ref(false)
 
-// 从store获取统计数据
-const stats = computed(() => recordsStore.totalStats)
+// 最近 5 条记录
+const recentRecords = computed(() => recordsStore.records.slice(0, 5))
 
-// 获取最近的记录（最多显示5条）
-const recentRecords = computed(() => {
-  // 先确保有数据
-  if (recordsStore.records.length === 0) {
-    // 如果store中没有数据，先加载数据
-    recordsStore.fetchRecords({ page: 1, pageSize: 5 })
-    return []
+// 所选周期内是否有投注数据
+const hasTrendData = computed(() => trendData.value.some(item => item.betCount > 0))
+
+// 概览统计（全部时间，与数据统计/个人资料同源）
+const loadOverview = async () => {
+  try {
+    stats.value = await fetchOverviewStats('all')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '统计数据加载失败')
   }
-  return recordsStore.records.slice(0, 5)
-})
+}
+
+// 投注类型分布（全部时间）
+const loadBetType = async () => {
+  try {
+    betTypeData.value = await fetchBetTypeStats('all')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '投注类型分布加载失败')
+  }
+}
+
+// 投注趋势（随周期选择器变化）
+const loadTrend = async () => {
+  trendLoading.value = true
+  try {
+    trendData.value = await fetchDailyTrend(trendPeriod.value)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '趋势数据加载失败')
+  } finally {
+    trendLoading.value = false
+  }
+}
 
 // 投注趋势图表配置
 const trendChartOption = computed(() => ({
-  title: {
-    text: '投注金额趋势',
-    left: 'center',
-    textStyle: {
-      fontSize: 16,
-      fontWeight: 'bold',
-      color: '#303133'
-    }
-  },
   tooltip: {
     trigger: 'axis',
     backgroundColor: 'rgba(50, 50, 50, 0.8)',
@@ -250,7 +278,8 @@ const trendChartOption = computed(() => ({
   },
   xAxis: {
     type: 'category',
-    data: ['1/14', '1/15', '1/16', '1/17', '1/18', '1/19', '1/20'],
+    boundaryGap: false,
+    data: trendData.value.map(item => dayjs(item.date).format('M/D')),
     axisLine: {
       lineStyle: {
         color: '#E4E7ED'
@@ -284,7 +313,7 @@ const trendChartOption = computed(() => ({
     {
       name: '投注金额',
       type: 'line',
-      data: [300, 450, 200, 600, 350, 150, 200],
+      data: trendData.value.map(item => item.betAmount),
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
@@ -311,7 +340,7 @@ const trendChartOption = computed(() => ({
     {
       name: '中奖金额',
       type: 'line',
-      data: [0, 850, 0, 1200, 0, 0, 420],
+      data: trendData.value.map(item => item.winAmount),
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
@@ -319,13 +348,13 @@ const trendChartOption = computed(() => ({
         width: 3
       },
       itemStyle: {
-        color: '#67C23A'
+        color: '#F56C6C'
       }
     },
     {
       name: '净收益',
       type: 'line',
-      data: [-300, 400, -200, 600, -350, -150, 220],
+      data: trendData.value.map(item => item.netProfit),
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
@@ -341,15 +370,6 @@ const trendChartOption = computed(() => ({
 
 // 投注类型分布图表配置
 const pieChartOption = computed(() => ({
-  title: {
-    text: '投注类型分布',
-    left: 'center',
-    textStyle: {
-      fontSize: 16,
-      fontWeight: 'bold',
-      color: '#303133'
-    }
-  },
   tooltip: {
     trigger: 'item',
     formatter: '{a} <br/>{b}: {c}次 ({d}%)',
@@ -361,8 +381,9 @@ const pieChartOption = computed(() => ({
     }
   },
   legend: {
+    type: 'scroll',
     orient: 'vertical',
-    right: '10%',
+    right: '5%',
     top: 'center',
     textStyle: {
       color: '#606266'
@@ -374,13 +395,13 @@ const pieChartOption = computed(() => ({
       type: 'pie',
       radius: ['40%', '70%'],
       center: ['35%', '50%'],
-      data: [
-        { value: 45, name: '胜平负', itemStyle: { color: '#409EFF' } },
-        { value: 25, name: '让球', itemStyle: { color: '#67C23A' } },
-        { value: 20, name: '大小球', itemStyle: { color: '#E6A23C' } },
-        { value: 10, name: '比分', itemStyle: { color: '#F56C6C' } },
-        { value: 8, name: '总进球', itemStyle: { color: '#909399' } }
-      ],
+      data: betTypeData.value.length > 0
+        ? betTypeData.value.map((item, index) => ({
+            value: item.betCount,
+            name: item.name,
+            itemStyle: { color: PIE_COLORS[index % PIE_COLORS.length] }
+          }))
+        : [{ value: 1, name: '暂无数据', itemStyle: { color: '#E4E7ED' } }],
       emphasis: {
         itemStyle: {
           shadowBlur: 10,
@@ -389,13 +410,10 @@ const pieChartOption = computed(() => ({
         }
       },
       label: {
-        show: true,
-        formatter: '{b}: {d}%',
-        fontSize: 12,
-        color: '#606266'
+        show: false
       },
       labelLine: {
-        show: true
+        show: false
       }
     }
   ]
@@ -403,17 +421,16 @@ const pieChartOption = computed(() => ({
 
 // 刷新数据方法
 const refreshData = async () => {
-  try {
-    await recordsStore.fetchRecords({ page: 1, pageSize: 10 })
-    console.log('数据刷新完成')
-  } catch (error) {
-    console.error('数据刷新失败:', error)
-  }
+  await Promise.all([
+    loadOverview(),
+    loadBetType(),
+    loadTrend(),
+    recordsStore.fetchRecords({ page: 1, pageSize: 5 })
+  ])
 }
 
-onMounted(async () => {
-  // 初始化数据加载
-  await refreshData()
+onMounted(() => {
+  refreshData()
 })
 </script>
 
@@ -528,7 +545,20 @@ onMounted(async () => {
 }
 
 .chart-container {
+  position: relative;
   height: 300px;
+}
+
+.chart-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #909399;
+  font-size: 14px;
+  background: rgba(255, 255, 255, 0.75);
+  pointer-events: none;
 }
 
 .recent-records {
@@ -539,6 +569,14 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.stat-info h3.text-red-500 {
+  color: #f56565;
+}
+
+.stat-info h3.text-green-500 {
+  color: #48bb78;
 }
 
 .text-red-500 {

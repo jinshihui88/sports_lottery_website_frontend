@@ -67,7 +67,7 @@
               </div>
               <div class="stat-item">
                 <div class="stat-label">净收益</div>
-                <div class="stat-value" :class="{ 'negative': userStats.netProfit < 0 }">
+                <div class="stat-value" :class="{ 'positive': userStats.netProfit > 0, 'negative': userStats.netProfit < 0 }">
                   ¥{{ userStats.netProfit.toLocaleString() }}
                 </div>
               </div>
@@ -238,6 +238,8 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { createEmptyOverview, fetchOverviewStats } from '@/utils/statistics'
+import type { OverviewStatistics } from '@/types'
 import dayjs from 'dayjs'
 
 const authStore = useAuthStore()
@@ -259,14 +261,16 @@ const userInfo = reactive({
   lastLoginAt: '2024-01-20T10:00:00Z'
 })
 
-// 用户统计
-const userStats = reactive({
-  totalBets: 156,
-  totalAmount: 15600,
-  totalWinning: 18200,
-  netProfit: 2600,
-  winRate: 65.4
-})
+// 用户统计（来自后端统一统计接口，全部时间口径）
+const userStats = reactive<OverviewStatistics>(createEmptyOverview())
+
+const loadUserStats = async () => {
+  try {
+    Object.assign(userStats, await fetchOverviewStats('all'))
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '投注统计加载失败')
+  }
+}
 
 // 偏好设置
 const preferences = reactive({
@@ -405,6 +409,8 @@ onMounted(() => {
   if (savedNotifications) {
     Object.assign(notifications, JSON.parse(savedNotifications))
   }
+
+  loadUserStats()
 })
 </script>
 
@@ -491,8 +497,12 @@ onMounted(() => {
   font-size: 16px;
 }
 
-.stat-value.negative {
+.stat-value.positive {
   color: #f56565;
+}
+
+.stat-value.negative {
+  color: #48bb78;
 }
 
 .form-tip {

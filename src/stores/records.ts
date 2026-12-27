@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import api from '@/utils/api'
 import type { ApiResponse, BetRecord, SearchParams, PaginationParams } from '@/types'
 
@@ -92,24 +92,32 @@ const toBettingRecordRequest = (record: BetRecordForm): BettingRecordRequest => 
   sportType: sportParamMap[record.sportType]
 })
 
-const toBetRecord = (record: BettingRecordApiItem): BetRecord => ({
-  id: record.id,
-  userId: record.userId,
-  date: record.betDate || record.date || '',
-  sportType: sportTextMap[record.sportType || ''] || '足球',
-  league: record.league,
-  homeTeam: record.homeTeam,
-  awayTeam: record.awayTeam,
-  betType: record.betType as BetRecord['betType'],
-  betOption: record.betOption || '',
-  betAmount: Number(record.betAmount || 0),
-  odds: Number(record.odds || 0),
-  result: record.result ? (resultTextMap[record.result] || record.result as BetRecord['result']) : '待开奖',
-  actualWinning: Number(record.winAmount ?? record.actualWinnings ?? record.actualWinning ?? 0),
-  profit: Number(record.profitLoss ?? record.profit ?? 0),
-  createdAt: record.createTime || record.createdAt || '',
-  updatedAt: record.updateTime || record.updatedAt || ''
-})
+const toBetRecord = (record: BettingRecordApiItem): BetRecord => {
+  const result = record.result ? (resultTextMap[record.result] || record.result as BetRecord['result']) : '待开奖'
+  const betAmount = Number(record.betAmount || 0)
+  const actualWinning = Number(record.winAmount ?? record.actualWinnings ?? record.actualWinning ?? 0)
+  // 盈亏统一口径（win_amount 为净赢利）：中奖 = +中奖金额，未中奖 = -投注金额，待开奖 = 0
+  const profit = result === '中奖' ? actualWinning : result === '未中奖' ? -betAmount : 0
+
+  return {
+    id: record.id,
+    userId: record.userId,
+    date: record.betDate || record.date || '',
+    sportType: sportTextMap[record.sportType || ''] || '足球',
+    league: record.league,
+    homeTeam: record.homeTeam,
+    awayTeam: record.awayTeam,
+    betType: record.betType as BetRecord['betType'],
+    betOption: record.betOption || '',
+    betAmount,
+    odds: Number(record.odds || 0),
+    result,
+    actualWinning,
+    profit,
+    createdAt: record.createTime || record.createdAt || '',
+    updatedAt: record.updateTime || record.updatedAt || ''
+  }
+}
 
 export const useRecordsStore = defineStore('records', () => {
   const records = ref<BetRecord[]>([])
@@ -177,30 +185,6 @@ export const useRecordsStore = defineStore('records', () => {
       updatedAt: '2024-01-18T21:45:00Z'
     }
   ]
-
-  // 计算属性
-  const totalStats = computed(() => {
-    const total = records.value.reduce((acc, record) => {
-      acc.totalBets += 1
-      acc.totalAmount += record.betAmount
-      acc.totalWinning += record.actualWinning || 0
-      acc.netProfit += record.profit || 0
-      if (record.result === '中奖') acc.winCount += 1
-      return acc
-    }, {
-      totalBets: 0,
-      totalAmount: 0,
-      totalWinning: 0,
-      netProfit: 0,
-      winCount: 0
-    })
-
-    return {
-      ...total,
-      winRate: total.totalBets > 0 ? (total.winCount / total.totalBets) * 100 : 0,
-      avgBetAmount: total.totalBets > 0 ? total.totalAmount / total.totalBets : 0
-    }
-  })
 
   // 获取记录列表
   const fetchRecords = async (params?: SearchParams & PaginationParams) => {
@@ -330,7 +314,6 @@ export const useRecordsStore = defineStore('records', () => {
     records,
     loading,
     pagination,
-    totalStats,
     fetchRecords,
     addRecord,
     updateRecord,

@@ -125,7 +125,7 @@
               <el-table-column prop="result" label="结果" width="80">
                 <template #default="{ row }">
                   <el-tag
-                    :type="row.result === '中奖' ? 'success' : row.result === '未中奖' ? 'danger' : 'warning'"
+                    :type="row.result === '中奖' ? 'danger' : row.result === '未中奖' ? 'success' : 'info'"
                     size="small"
                   >
                     {{ row.result }}
@@ -134,7 +134,7 @@
               </el-table-column>
               <el-table-column prop="profit" label="盈亏" width="80">
                 <template #default="{ row }">
-                  <span :class="{ 'text-red-500': row.profit < 0, 'text-green-500': row.profit > 0 }">
+                  <span :class="{ 'text-green-500': row.profit < 0, 'text-red-500': row.profit > 0 }">
                     ¥{{ row.profit }}
                   </span>
                 </template>
@@ -420,7 +420,7 @@ onMounted(() => {
 }
 
 .day-stat-item .value.negative {
-  color: #f56565;
+  color: #48bb78;
 }
 
 .day-stat-item .label {

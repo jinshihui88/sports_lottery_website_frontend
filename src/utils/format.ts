@@ -37,10 +37,11 @@ export const formatNumber = (num: number) => {
 
 /**
  * 计算盈亏
+ * actualWinning 为净赢利（投注额 ×（赔率 - 1）），中奖直接计入盈利
  */
 export const calculateProfit = (betAmount: number, actualWinning: number, result: string) => {
   if (result === '中奖') {
-    return actualWinning - betAmount
+    return actualWinning
   } else if (result === '未中奖') {
     return -betAmount
   }

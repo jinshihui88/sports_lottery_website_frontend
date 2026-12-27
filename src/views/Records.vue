@@ -110,7 +110,7 @@
           <el-table-column prop="result" label="投注结果" width="100">
             <template #default="{ row }">
               <el-tag
-                :type="row.result === '中奖' ? 'success' : row.result === '未中奖' ? 'danger' : 'warning'"
+                :type="row.result === '中奖' ? 'danger' : row.result === '未中奖' ? 'success' : 'info'"
               >
                 {{ row.result }}
               </el-tag>
@@ -123,7 +123,7 @@
           </el-table-column>
           <el-table-column prop="profit" label="盈亏" min-width="100" sortable>
             <template #default="{ row }">
-              <span :class="{ 'text-red-500': row.profit < 0, 'text-green-500': row.profit > 0 }">
+              <span :class="{ 'text-green-500': row.profit < 0, 'text-red-500': row.profit > 0 }">
                 ¥{{ row.profit }}
               </span>
             </template>
@@ -395,20 +395,15 @@ onMounted(() => {
   font-weight: 600;
 }
 
-.table-wrapper :deep(.el-table__body tr.bet-success-row > td.el-table__cell) {
-  background-color: #8fd16a;
-}
-
+/* 红盈绿亏：中奖行红、未中奖行绿，hover 不变色 */
+.table-wrapper :deep(.el-table__body tr.bet-success-row > td.el-table__cell),
 .table-wrapper :deep(.el-table__body tr.bet-success-row:hover > td.el-table__cell) {
-  background-color: #7bc457;
+  background-color: #f89898;
 }
 
-.table-wrapper :deep(.el-table__body tr.bet-failed-row > td.el-table__cell) {
-  background-color: #f56c6c;
-}
-
+.table-wrapper :deep(.el-table__body tr.bet-failed-row > td.el-table__cell),
 .table-wrapper :deep(.el-table__body tr.bet-failed-row:hover > td.el-table__cell) {
-  background-color: #e85b5b;
+  background-color: #95d475;
 }
 
 .pagination-wrapper {

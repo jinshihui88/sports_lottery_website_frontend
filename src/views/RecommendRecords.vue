@@ -207,8 +207,8 @@ const fallbackResultText = (r?: string | null) => {
 }
 
 const resultTag = (r?: string | null) => {
-  if (isSuccessResult(r)) return 'success'
-  if (isFailedResult(r)) return 'danger'
+  if (isSuccessResult(r)) return 'danger'
+  if (isFailedResult(r)) return 'success'
   return ''
 }
 
@@ -413,20 +413,15 @@ onMounted(() => {
   overflow: hidden;
 }
 
-.table-wrapper :deep(.el-table__body tr.recommend-success-row > td.el-table__cell) {
-  background-color: #8fd16a;
-}
-
+/* 红盈绿亏：成功行红、失败行绿，hover 不变色 */
+.table-wrapper :deep(.el-table__body tr.recommend-success-row > td.el-table__cell),
 .table-wrapper :deep(.el-table__body tr.recommend-success-row:hover > td.el-table__cell) {
-  background-color: #7bc457;
+  background-color: #f89898;
 }
 
-.table-wrapper :deep(.el-table__body tr.recommend-failed-row > td.el-table__cell) {
-  background-color: #f56c6c;
-}
-
+.table-wrapper :deep(.el-table__body tr.recommend-failed-row > td.el-table__cell),
 .table-wrapper :deep(.el-table__body tr.recommend-failed-row:hover > td.el-table__cell) {
-  background-color: #e85b5b;
+  background-color: #95d475;
 }
 
 .pagination {
