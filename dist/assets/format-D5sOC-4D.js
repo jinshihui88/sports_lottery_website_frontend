@@ -1,1 +1,0 @@
-import"./index-f18QCxBj.js";const m=t=>`${t>0?"+":t<0?"-":""}¥${Math.abs(t).toLocaleString()}`,h=(t,a,i,r=0)=>{if(!Number.isFinite(t)||t<=1)return null;const c=Math.max(0,Math.min(1,a/100)),o=t-1,n=c*t-1,e=n/o,s=Math.max(0,Math.min(1,e));return{breakEvenWinRate:100/t,evPerYuan:n,evAmount:n*r,kellyFraction:e,halfKellyAmount:s*.5*Math.max(0,i)}};export{h as c,m as f};

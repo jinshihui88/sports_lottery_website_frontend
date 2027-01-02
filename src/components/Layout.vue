@@ -58,6 +58,11 @@
           <el-icon><Connection /></el-icon>
           <template #title>跟单归因</template>
         </el-menu-item>
+
+        <el-menu-item index="/ai-coach">
+          <el-icon><MagicStick /></el-icon>
+          <template #title>AI 复盘教练</template>
+        </el-menu-item>
         
         <el-menu-item index="/profile">
           <el-icon><User /></el-icon>
@@ -127,6 +132,7 @@ import {
   TrendCharts,
   Connection,
   CircleCheck,
+  MagicStick,
   User,
   Expand,
   Fold,
@@ -153,6 +159,7 @@ const breadcrumbs = computed(() => {
     '/review': '纪律复盘',
     '/odds-profile': '赔率画像',
     '/attribution': '跟单归因',
+    '/ai-coach': 'AI 复盘教练',
     '/profile': '个人资料'
   }
   

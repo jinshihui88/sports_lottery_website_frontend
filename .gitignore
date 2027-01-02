@@ -1,2 +1,20 @@
 # Dependencies
 node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Local env overrides
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+.idea/
+
+# Agent artifacts
+.workbuddy-ai/shots/

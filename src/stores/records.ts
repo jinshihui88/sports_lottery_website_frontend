@@ -151,64 +151,6 @@ export const useRecordsStore = defineStore('records', () => {
     total: 0
   })
 
-  // 模拟数据
-  const mockRecords: BetRecord[] = [
-    {
-      id: 1,
-      userId: 1,
-      date: '2024-01-20',
-      sportType: '足球',
-      league: '英超',
-      homeTeam: '曼城',
-      awayTeam: '利物浦',
-      betType: '胜平负',
-      betOption: '主胜',
-      betAmount: 200,
-      odds: 2.1,
-      result: '中奖',
-      actualWinning: 420,
-      profit: 220,
-      createdAt: '2024-01-20T10:00:00Z',
-      updatedAt: '2024-01-20T22:00:00Z'
-    },
-    {
-      id: 2,
-      userId: 1,
-      date: '2024-01-19',
-      sportType: '篮球',
-      league: 'NBA',
-      homeTeam: '湖人',
-      awayTeam: '勇士',
-      betType: '大小球',
-      betOption: '大球',
-      betAmount: 150,
-      odds: 1.9,
-      result: '未中奖',
-      actualWinning: 0,
-      profit: -150,
-      createdAt: '2024-01-19T15:00:00Z',
-      updatedAt: '2024-01-19T23:30:00Z'
-    },
-    {
-      id: 3,
-      userId: 1,
-      date: '2024-01-18',
-      sportType: '足球',
-      league: '西甲',
-      homeTeam: '皇马',
-      awayTeam: '巴萨',
-      betType: '让球',
-      betOption: '主队-1',
-      betAmount: 300,
-      odds: 1.85,
-      result: '中奖',
-      actualWinning: 555,
-      profit: 255,
-      createdAt: '2024-01-18T14:00:00Z',
-      updatedAt: '2024-01-18T21:45:00Z'
-    }
-  ]
-
   // 获取记录列表
   const fetchRecords = async (params?: SearchParams & PaginationParams) => {
     loading.value = true

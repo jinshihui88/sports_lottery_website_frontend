@@ -15,7 +15,7 @@
           <el-icon><CircleCheck /></el-icon>
           待结算 {{ pendingCount }} 单
         </el-button>
-        <el-button @click="refreshData" :loading="recordsStore.loading">
+        <el-button @click="refreshData" :loading="recentLoading">
           <el-icon><Refresh /></el-icon>
           刷新数据
         </el-button>
@@ -186,7 +186,7 @@
         </template>
         
         <!-- 无数据提示 -->
-        <div v-if="recentRecords.length === 0 && !recordsStore.loading" class="empty-state">
+        <div v-if="recentRecords.length === 0 && !recentLoading" class="empty-state">
           <el-empty 
             description="暂无投注记录" 
             :image-size="120"
@@ -198,7 +198,7 @@
         </div>
         
         <!-- 加载状态 -->
-        <div v-else-if="recordsStore.loading" class="loading-state">
+        <div v-else-if="recentLoading" class="loading-state">
           <el-skeleton :rows="3" animated />
         </div>
         
@@ -261,17 +261,17 @@ import {
   Refresh,
   CircleCheck
 } from '@element-plus/icons-vue'
-import { useRecordsStore } from '@/stores/records'
 import {
   createEmptyOverview,
   fetchBetTypeStats,
   fetchDailyTrend,
   fetchOverviewStats,
+  fetchRecentRecords,
   fetchRiskStats,
   fetchPendingRecords,
   type StatisticsPeriod
 } from '@/utils/statistics'
-import type { DailyStatItem, GroupStatItem, RiskStatistics } from '@/types'
+import type { BetRecord, DailyStatItem, GroupStatItem, RiskStatistics } from '@/types'
 
 use([
   CanvasRenderer,
@@ -284,7 +284,6 @@ use([
 
 const PIE_COLORS = ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399']
 
-const recordsStore = useRecordsStore()
 const trendPeriod = ref<StatisticsPeriod>('all')
 const stats = ref(createEmptyOverview())
 const trendData = ref<DailyStatItem[]>([])
@@ -306,8 +305,21 @@ const riskLevelText = computed(() => {
   return '风控正常'
 })
 
-// 最近 5 条记录
-const recentRecords = computed(() => recordsStore.records.slice(0, 5))
+// 最近 5 条记录（独立请求，避免把 records store 的 pageSize 改成 5）
+const recentRecords = ref<BetRecord[]>([])
+const recentLoading = ref(false)
+
+const loadRecentRecords = async () => {
+  recentLoading.value = true
+  try {
+    recentRecords.value = await fetchRecentRecords(5)
+  } catch (error) {
+    recentRecords.value = []
+    ElMessage.error(error instanceof Error ? error.message : '最近投注记录加载失败')
+  } finally {
+    recentLoading.value = false
+  }
+}
 
 // 所选周期内是否有投注数据
 const hasTrendData = computed(() => trendData.value.some(item => item.betCount > 0))
@@ -529,8 +541,8 @@ const refreshData = async () => {
     loadBetType(),
     loadTrend(),
     loadRisk(),
-    fetchPendingRecords().then(list => { pendingCount.value = list.length }).catch(() => { pendingCount.value = 0 }),
-    recordsStore.fetchRecords({ page: 1, pageSize: 5 })
+    loadRecentRecords(),
+    fetchPendingRecords().then(list => { pendingCount.value = list.length }).catch(() => { pendingCount.value = 0 })
   ])
 }
 

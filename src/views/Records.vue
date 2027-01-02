@@ -301,6 +301,10 @@ const exportRecords = () => {
 }
 
 onMounted(() => {
+  // 防御：分页大小只允许页面提供的选项，避免被其他页面的临时查询改写
+  if (![10, 20, 50].includes(recordsStore.pagination.pageSize)) {
+    recordsStore.pagination.pageSize = 10
+  }
   recordsStore.fetchRecords()
   fetchPendingRecords().then(list => { pendingCount.value = list.length }).catch(() => { pendingCount.value = 0 })
 })

@@ -255,6 +255,17 @@ export const fetchRecommendStats = async (): Promise<RecommendStatistics> => {
   return res.data
 }
 
+/** 获取最近 N 条投注记录（仪表板专用，不写入 records store 的分页状态） */
+export const fetchRecentRecords = async (size = 5): Promise<BetRecord[]> => {
+  const res = await api.get('/betting/records', {
+    params: { current: 1, size }
+  }) as ApiResponse<{ records: any[] }>
+  if (res.code !== 200 || !res.data) {
+    throw new Error(res.message || '获取最近投注记录失败')
+  }
+  return (res.data.records || []).map(toBetRecord)
+}
+
 /** 获取待结算（待开奖）投注记录 */
 export const fetchPendingRecords = async (): Promise<BetRecord[]> => {
   const res = await api.get('/betting/records/pending') as ApiResponse<any[]>
